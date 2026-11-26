@@ -249,6 +249,10 @@ footer .fine{font-size:12px;color:var(--ink3);margin-top:34px}
   .end .shade{background:linear-gradient(0deg,rgba(14,11,9,.9) 0%,rgba(14,11,9,.55) 45%,rgba(14,11,9,.1) 75%)}
   .endIn{top:auto;bottom:clamp(40px,8svh,80px);transform:none}
   .fcard{width:76vw}
+  .face .stage{background:var(--bg)}
+  .face .shade{background:linear-gradient(0deg,var(--bg) 28%,rgba(14,11,9,0) 42%),radial-gradient(70% 50% at 50% 36%,transparent 50%,rgba(14,11,9,.5) 100%)}
+  .target{top:36%}
+  .verdict{top:30%}
   .spread .shade{background:linear-gradient(0deg,rgba(14,11,9,.75) 0%,rgba(14,11,9,0) 50%),linear-gradient(180deg,rgba(14,11,9,.55) 0%,rgba(14,11,9,0) 30%)}
 }
 @media (prefers-reduced-motion:reduce){

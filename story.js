@@ -68,11 +68,20 @@ function measure() {
 }
 
 /* fit an image like object-fit:cover, then zoom z around a focal point (fx,fy in 0..1) */
-function coverZoom(img, nw, nh, fx, fy, z, cy = .5) {
-  const s0 = Math.max(W / nw, H / nh), s = s0 * z;
-  let tx = W / 2 - fx * nw * s, ty = H * cy - fy * nh * s;
-  tx = clamp(tx, W - nw * s, 0); ty = clamp(ty, H - nh * s, 0);
+function coverZoom(img, nw, nh, fx, fy, z, cy = .5, hEff = H) {
+  const s0 = Math.max(W / nw, hEff / nh), s = s0 * z;
+  let tx = W / 2 - fx * nw * s, ty = hEff * cy - fy * nh * s;
+  tx = clamp(tx, W - nw * s, 0); ty = clamp(ty, hEff - nh * s, 0);
   img.style.transform = `translate3d(${tx}px,${ty}px,0) scale(${s})`;
+}
+
+/* centre a focal point (fx,fy in 0..1) inside an object-fit:cover image */
+function focus(img, fx, fy) {
+  const nw = img.naturalWidth, nh = img.naturalHeight, cw = img.clientWidth, ch = img.clientHeight;
+  if (!nw || !cw) { img.addEventListener('load', () => focus(img, fx, fy), { once: true }); return; }
+  const s = Math.max(cw / nw, ch / nh), iw = nw * s, ih = nh * s;
+  const px = iw > cw + 1 ? clamp((fx * iw - cw / 2) / (iw - cw)) * 100 : 50, py = ih > ch + 1 ? clamp((fy * ih - ch / 2) / (ih - ch)) * 100 : 50;
+  img.style.objectPosition = `${px.toFixed(1)}% ${py.toFixed(1)}%`;
 }
 
 /* ── cover ── */
@@ -160,7 +169,8 @@ $$('.sceneText').forEach(el => { const h = $('h2', el);
   scene(el, p => {
     const n = K.length, i = Math.min(n - 1, Math.floor(p * n)), t = p * n - i, e = i ? ease(clamp(t / .4)) : 1;
     const A = K[Math.max(0, i - 1)], B = K[i], zk = W < H ? .42 : 1, z = (1 + (lerp(A.z, B.z, e) - 1) * zk) * (1 + .03 * t);
-    coverZoom(img, 3000, 2000, lerp(A.fx, B.fx, e), lerp(A.fy, B.fy, e), z, W < 760 ? .42 : .46);
+    const portrait = W < H;
+    coverZoom(img, 3000, 2000, lerp(A.fx, B.fx, e), lerp(A.fy, B.fy, e), z, portrait ? .5 : .46, portrait ? H * .72 : H);
     foot.set(i);
     const show = !!B.l && e > .7; tgt.classList.toggle('on', show);
     if (B.l) { lab.textContent = B.l; val.textContent = `일치율 ${(B.v * out3(seg(t, .3, .7))).toFixed(1)}%`; }
@@ -174,7 +184,8 @@ $$('.sceneText').forEach(el => { const h = $('h2', el);
 /* ── 2막: growth REC ── */
 (() => {
   const el = $('#grow'), phs = $$('.ph', el), imgs = phs.map(p => $('img', p)), foot = new Foot($('.foot', el)), dEl = $('#growD'), wEl = $('#growW'), tcEl = $('#growTc');
-  phs.forEach(p => $('img', p).style.objectPosition = p.dataset.f);
+  const refocus = () => phs.forEach(p => { const [fx, fy] = p.dataset.f.split(',').map(Number); focus($('img', p), fx, fy); });
+  refocus(); addEventListener('resize', refocus);
   const D = [50, 100, 365], WL = ['생후 50일', '백일', '첫돌', 'THE PARTY'];
   scene(el, p => {
     const n = 4, i = Math.min(n - 1, Math.floor(p * n)), t = p * n - i, e = i ? ease(clamp(t / .3)) : 1;
@@ -246,7 +257,7 @@ $$('.sceneText').forEach(el => { const h = $('h2', el);
 (() => {
   const el = $('#spread'), phs = $$('.ph', el), foot = new Foot($('.foot', el)), rv = $('#radV'), cv = $('#rings'), g = cv.getContext('2d');
   let P = 0, raf = 0, vis = false;
-  const resize = () => { cv.width = W * DPR; cv.height = H * DPR; };
+  const resize = () => { cv.width = W * DPR; cv.height = H * DPR; phs.forEach(ph => { const [fx, fy] = ph.dataset.c.split(',').map(Number); focus($('img', ph), fx, fy); }); };
   const center = ph => { const [fx, fy] = ph.dataset.c.split(',').map(Number), im = $('img', ph), nw = im.naturalWidth || 1920, nh = im.naturalHeight || 1280;
     const s = Math.max(W / nw, H / nh), [ox, oy] = getComputedStyle(im).objectPosition.split(' ').map(v => parseFloat(v) / 100);
     return [(W - nw * s) * ox + fx * nw * s, (H - nh * s) * oy + fy * nh * s]; };
