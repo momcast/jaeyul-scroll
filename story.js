@@ -7,8 +7,12 @@ const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;   //
 const out3 = t => 1 - Math.pow(1 - t, 3);
 const seg = (p, a, b) => clamp((p - a) / (b - a));
 const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const DPR = Math.min(2, devicePixelRatio || 1);
-let W = innerWidth, H = innerHeight;
+const LITE = matchMedia('(pointer: coarse)').matches || innerWidth < 760;   // phones & tablets: no animated blur, lighter canvases
+const DPR = Math.min(LITE ? 1.5 : 2, devicePixelRatio || 1);
+// 100svh in px: stays put while the mobile address bar slides in and out
+const probe = document.createElement('div'); probe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:100svh;visibility:hidden;pointer-events:none'; document.body.appendChild(probe);
+const svh = () => probe.offsetHeight || innerHeight;
+let W = innerWidth, H = svh();
 
 /* ── keyframe track helper: [[p, value], ...] ── */
 const track = (kf, p) => { if (p <= kf[0][0]) return kf[0][1]; for (let i = 1; i < kf.length; i++) if (p <= kf[i][0]) return lerp(kf[i - 1][1], kf[i][1], ease((p - kf[i - 1][0]) / (kf[i][0] - kf[i - 1][0]))); return kf[kf.length - 1][1]; };
@@ -63,8 +67,8 @@ class Foot {
 const scenes = [];
 function scene(el, update, opt = {}) { if (!el) return; scenes.push(Object.assign({ el, update, p: 0, sp: -1, top: 0, h: 0 }, opt)); }
 function measure() {
-  W = innerWidth; H = innerHeight;
-  scenes.forEach(s => { const r = s.el.getBoundingClientRect(); s.top = r.top + scrollY; s.h = s.el.offsetHeight; s.resize && s.resize(); s.sp = -1; });
+  W = innerWidth; H = svh();
+  scenes.forEach(s => { const r = s.el.getBoundingClientRect(); s.top = r.top + scrollY; s.h = s.el.offsetHeight; s.resize && s.resize(); });
 }
 
 /* fit an image like object-fit:cover, then zoom z around a focal point (fx,fy in 0..1) */
@@ -119,7 +123,7 @@ function focus(img, fx, fy) {
     drawn = 0; g.clearRect(0, 0, cv.width, cv.height);
   };
   const paint = n => {
-    if (n < drawn) { g.clearRect(0, 0, cv.width, cv.height); drawn = 0; }
+    while (drawn > n) { drawn--; const k = order[drawn]; g.clearRect((k % cols) * cell * DPR - 1, Math.floor(k / cols) * cell * DPR - 1, cell * DPR + 2, cell * DPR + 2); }
     for (; drawn < n; drawn++) {
       const k = order[drawn], cx = (k % cols) * cell, cy = Math.floor(k / cols) * cell, im = imgs[k % imgs.length];
       if (!im.complete || !im.naturalWidth) { g.fillStyle = '#3a2e25'; g.fillRect(cx * DPR, cy * DPR, (cell - 1) * DPR, (cell - 1) * DPR); continue; }
@@ -144,7 +148,7 @@ $$('.card').forEach(el => {
   const inn = $('.cardIn', el), rule = $('.rule', el); let was = false;
   scene(el, p => {
     const a = out3(seg(p, .05, .4)), b = seg(p, .72, .98);
-    inn.style.opacity = a * (1 - b); inn.style.transform = `translateY(${(1 - a) * 30 - b * 30}px) scale(${1 + b * .04})`; inn.style.filter = `blur(${b * 8}px)`;
+    inn.style.opacity = a * (1 - b); inn.style.transform = `translateY(${(1 - a) * 30 - b * 30}px) scale(${1 + b * .04})`; if (!LITE) inn.style.filter = `blur(${b * 8}px)`;
     rule.style.transform = `scaleX(${a})`;
     const now = p > .15 && p < .9; if (now && !was) snd.fx('boom'); was = now;
   });
@@ -152,7 +156,7 @@ $$('.card').forEach(el => {
 
 /* ── scene text ── */
 $$('.sceneText').forEach(el => { const h = $('h2', el);
-  scene(el, p => { const a = out3(seg(p, .08, .4)), b = seg(p, .72, .95); h.style.opacity = a * (1 - b); h.style.filter = `blur(${(1 - a) * 10 + b * 10}px)`; h.style.transform = `scale(${.96 + a * .04})`; }); });
+  scene(el, p => { const a = out3(seg(p, .08, .4)), b = seg(p, .72, .95); h.style.opacity = a * (1 - b); if (!LITE) h.style.filter = `blur(${(1 - a) * 10 + b * 10}px)`; h.style.transform = `scale(${.96 + a * .04})`; }); });
 
 /* ── 1막: face measurement ── */
 (() => {
@@ -228,7 +232,6 @@ $$('.sceneText').forEach(el => { const h = $('h2', el);
   scene(el, p => {
     P = p; const e = ease(seg(p, .04, .86)), z = Math.pow(3.8, e);
     coverZoom(img, 2400, 1600, .329, .576, z, .5);
-    img.style.filter = `blur(${seg(p, .7, 1) * 1.5}px) saturate(${1 + seg(p, .6, .9) * .15})`;
     const m = Math.pow(1000, e); xEl.textContent = '×' + (m < 10 ? m.toFixed(1).replace('.0', '') : Math.round(m).toLocaleString('ko-KR'));
     foot.set(p < .25 ? 0 : p < .5 ? 1 : p < .7 ? 2 : 3);
     if (p > .7 && !sparked) { sparked = true; snd.fx('sparkle'); } if (p < .6) sparked = false;
@@ -312,7 +315,7 @@ $$('.sceneText').forEach(el => { const h = $('h2', el);
   const el = $('#end'), cv = $('#endDepth'), lines = $$('#endIn > *'), D = window.DEPTH_DATA || {};
   let P = 0, ready = null, vis = false, raf = 0, chimed = false;
   const gl = cv.getContext('webgl', { premultipliedAlpha: false, antialias: false });
-  const resize = () => { cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); };
+  const resize = () => { const d = LITE ? 1 : DPR; cv.width = Math.round(W * d); cv.height = Math.round(H * d); };
   if (gl && D['porch.jpg']) {
     const load = s => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = s; });
     Promise.all([load(D['porch.jpg']), load(D['porch_depth.png'])]).then(([im, dp]) => {
@@ -347,23 +350,40 @@ $$('.sceneText').forEach(el => { const h = $('h2', el);
 /* ── footer ── */
 $('#toTop').addEventListener('click', () => scrollTo({ top: 0, behavior: RM ? 'auto' : 'smooth' }));
 
+/* ═════════ bottom scroll hint: shows after a short pause, hides while scrolling ═════════ */
+const hint = $('#scrollHint'); let lastY = -1, still = 0;
+function hintTick(y, now) {
+  if (y !== lastY) { lastY = y; still = now; }
+  const end = document.documentElement.scrollHeight - innerHeight, pick = $('#pick').getBoundingClientRect();
+  const blocked = y > end - innerHeight * 1.2 || (pick.top < innerHeight * .6 && pick.bottom > innerHeight * .4) || y < innerHeight * .3;
+  hint.classList.toggle('on', !blocked && now - still > 1600);
+}
+
 /* ═════════ main loop ═════════ */
 const trail = $('#trail');
 let lastT = performance.now();
 function frame(now) {
   const dt = Math.min(64, now - lastT) / 16.67; lastT = now;
-  const y = scrollY, k = RM ? 1 : 1 - Math.pow(1 - .16, dt);
+  const y = scrollY, k = 1 - Math.pow(1 - .12, dt);
+  hintTick(y, now);
   trail.style.transform = `scaleX(${clamp(y / (document.documentElement.scrollHeight - H))})`;
   for (const s of scenes) {
-    if (y + H < s.top - H || y > s.top + s.h + H) { if (s.sp !== -1) continue; }
     const raw = s.range === 'cover' ? clamp(y / H) : clamp((y - s.top) / Math.max(1, s.h - H));
-    s.sp = s.sp < 0 ? raw : s.sp + (raw - s.sp) * k;
-    if (Math.abs(raw - s.sp) < .0005) s.sp = raw;
+    const near = !(y + H < s.top - H * .5 || y > s.top + s.h + H * .5);
+    if (!near || s.sp < 0) s.sp = raw;          // off-screen: jump straight to where the scroll is (pacing stays on even with reduce-motion: the user drives it)
+    else {
+      // follow the scroll smoothly, but never faster than ~2.2 screens of story per second,
+      // so a hard flick (up or down) still plays the scene instead of snapping through it
+      const cap = 2.2 * H / Math.max(H, s.h - H) * dt / 60;
+      s.sp += clamp((raw - s.sp) * k, -cap, cap);
+      if (Math.abs(raw - s.sp) < .0005) s.sp = raw;
+    }
     if (s.sp !== s.last) { s.last = s.sp; s.update(s.sp); }
   }
   requestAnimationFrame(frame);
 }
-let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(measure, 120); });
+let rt, lastW = innerWidth, lastH = svh();
+addEventListener('resize', () => { if (innerWidth === lastW && svh() === lastH) return; lastW = innerWidth; lastH = svh(); clearTimeout(rt); rt = setTimeout(measure, 120); });
 addEventListener('load', measure);
 document.fonts && document.fonts.ready.then(measure);
 let ro; new ResizeObserver(() => { clearTimeout(ro); ro = setTimeout(measure, 150); }).observe(document.body);
